@@ -1,4 +1,12 @@
 /*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * The OpenSearch Contributors require contributions made to
+ * this file be licensed under the Apache-2.0 license or a
+ * compatible open source license.
+ */
+
+/*
  * Copyright [2024] [Ably]
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -15,20 +23,20 @@
  *
  */
 
-package org.opensearch.action;
+package org.opensearch.plugin.prometheus.action;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.opensearch.common.Nullable;
 import org.opensearch.common.SuppressForbidden;
+import org.opensearch.secure_sm.AccessController;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.security.AccessController;
-import java.security.PrivilegedAction;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -69,11 +77,10 @@ public class KnnStatsClient {
      * @return parsed KnnStatsData, or null if KNN is not available or on error
      */
     @Nullable
-    @SuppressWarnings("removal")
     public static KnnStatsData fetchKnnStats(String scheme, int port,
                                               @Nullable String authHeader,
                                               @Nullable String nodeFilter) {
-        return AccessController.doPrivileged((PrivilegedAction<KnnStatsData>) () ->
+        return AccessController.doPrivileged(() ->
                 doFetchKnnStats(scheme, port, authHeader, nodeFilter));
     }
 
@@ -87,7 +94,7 @@ public class KnnStatsClient {
                 path = "/_plugins/_knn/" + nodeFilter + "/stats";
             }
 
-            URL url = new URL(scheme, "127.0.0.1", port, path);
+            URL url = new URI(scheme, null, "127.0.0.1", port, path, null, null).toURL();
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
 
             if (conn instanceof HttpsURLConnection) {

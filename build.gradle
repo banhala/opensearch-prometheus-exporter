@@ -25,22 +25,22 @@ buildscript {
         maven { url "https://plugins.gradle.org/m2/" }
     }
 
-    configurations {
-        zipArchive
-    }
-
     dependencies {
-        zipArchive group: 'org.opensearch.plugin.prometheus', name:'prometheus-exporter', version: "${versions.opensearch}"
         classpath   "org.opensearch.gradle:build-tools:${versions.opensearch}"
     }
+}
+
+configurations {
+    zipArchive
 }
 
 apply plugin: 'java'
 apply plugin: 'idea'
 apply plugin: 'opensearch.opensearchplugin'
 apply plugin: 'opensearch.yaml-rest-test'
+apply plugin: 'opensearch.pluginzip'
 apply plugin: 'opensearch.java-agent'
-//apply plugin: 'checkstyle'
+apply plugin: 'checkstyle'
 
 def pluginName = pluginName
 def pluginDescription = pluginDescription
@@ -48,10 +48,46 @@ def pluginDescription = pluginDescription
 //def pathToPlugin = 'path.to.plugin'
 def pluginClassName = pluginClassname
 
+checkstyle {
+    toolVersion = '10.12.1'
+    showViolations true
+    configDirectory.set(rootProject.file("config/checkstyle/"))
+}
+
+publishing {
+    publications {
+        pluginZip(MavenPublication) { publication ->
+            pom {
+                name = pluginName
+                description = pluginDescription
+                licenses {
+                    license {
+                        name = "The Apache License, Version 2.0"
+                        url = "http://www.apache.org/licenses/LICENSE-2.0.txt"
+                    }
+                }
+                developers {
+                    developer {
+                        name = "OpenSearch"
+                        url = "https://github.com/opensearch-project/opensearch-prometheus-exporter"
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Add task dependencies to ensure proper execution order (ie. run PluginZip publication after Nebula publication).
+// However, because 'publishNebulaPublicationToMavenLocal' is disabled (see below) we do not need to specify explicit
+// order of Nebula and PluginZip publications. If for whatever reason we need to enable Nebula publishing as well, we
+// need to uncomment the following lines as well.
+//tasks.named("publishNebulaPublicationToMavenLocal") {
+//    dependsOn(tasks.named("generatePomFileForPluginZipPublication"))
+//}
+
 opensearchplugin {
     name pluginName
     description pluginDescription
-//    classname "${projectPath}.${pathToPlugin}.${pluginClassName}"
     classname pluginClassName
     licenseFile rootProject.file('LICENSE.txt')
     noticeFile rootProject.file('NOTICE.txt')
@@ -66,25 +102,30 @@ loggerUsageCheck.enabled = false
 // No need to validate pom, as we do not upload to maven/sonatype
 validateNebulaPom.enabled = false
 
+// Disable Nebula publication to avoid conflict with pluginZip publication.
+// This means we will get only pom and zip files in maven repository.
+tasks.named("publishNebulaPublicationToMavenLocal").configure { enabled = false }
+
 repositories {
     mavenLocal()
     maven { url "https://ci.opensearch.org/ci/dbc/snapshots/maven/" }
     mavenCentral()
     maven { url "https://plugins.gradle.org/m2/" }
-    jcenter()
+}
+
+configurations {
+    zipArchive
 }
 
 configurations.all {
-    resolutionStrategy.force 'com.google.errorprone:error_prone_annotations:2.28.0'
+    resolutionStrategy.force 'com.google.errorprone:error_prone_annotations:2.49.0'
+    resolutionStrategy.force 'org.jspecify:jspecify:1.0.1'
 }
 
 dependencies {
-// Deprecated in Gradle 6.8.1, use "implementation" instead
-// See https://docs.gradle.org/6.8.1/userguide/java_plugin.html#sec:java_plugin_and_dependency_management
-//    compile "io.prometheus:simpleclient:${versions.prometheus}"
-//    compile "io.prometheus:simpleclient_common:${versions.prometheus}"
     implementation group: 'io.prometheus', name: 'simpleclient', version: '0.16.0'
     implementation group: 'io.prometheus', name: 'simpleclient_common', version: '0.16.0'
+    zipArchive group: 'org.opensearch.plugin.prometheus', name:'prometheus-exporter', version: "${versions.opensearch}"
 }
 
 restResources {
@@ -98,7 +139,7 @@ test {
 }
 
 // Print more details if any deprecated APIs are used
-tasks.withType(JavaCompile) {
+tasks.withType(JavaCompile).configureEach {
     options.compilerArgs += ['-Xlint:deprecation']
 }
 
@@ -107,7 +148,7 @@ task integTest(type: RestIntegTestTask) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     filter {
-        excludeTestsMatching "org.opensearch.plugin.bwc.*IT"
+        excludeTestsMatching "org.opensearch.plugin.prometheus.bwc.*IT"
     }
 }
 tasks.named("check").configure { dependsOn(integTest) }
@@ -178,7 +219,7 @@ project.opensearch_version = ext.versions.opensearch
                     }
                 }
             }))
-            setting 'path.repo', "${buildDir}/cluster/shared/repo/${baseName}"
+            setting 'path.repo', "${layout.buildDirectory.get().asFile}/cluster/shared/repo/${baseName}"
             setting 'http.content_type.required', 'true'
         }
     }
@@ -203,7 +244,7 @@ List<Provider<RegularFile>> plugins = [
     task "${baseName}#oldVersionClusterTask$i"(type: RestIntegTestTask) {
         useCluster testClusters."${baseName}$i"
         filter {
-            includeTestsMatching "org.opensearch.plugin.bwc.*IT"
+            includeTestsMatching "org.opensearch.plugin.prometheus.bwc.*IT"
         }
         systemProperty 'tests.rest.bwcsuite', 'old_cluster'
         systemProperty 'tests.rest.bwcsuite_round', 'old'
@@ -224,7 +265,7 @@ task "${baseName}#mixedClusterTask"(type: RestIntegTestTask) {
         testClusters."${baseName}0".upgradeNodeAndPluginToNextVersion(plugins)
     }
     filter {
-        includeTestsMatching "org.opensearch.plugin.bwc.*IT"
+        includeTestsMatching "org.opensearch.plugin.prometheus.bwc.*IT"
     }
     systemProperty 'tests.rest.bwcsuite', 'mixed_cluster'
     systemProperty 'tests.rest.bwcsuite_round', 'first'
@@ -244,7 +285,7 @@ task "${baseName}#twoThirdsUpgradedClusterTask"(type: RestIntegTestTask) {
         testClusters."${baseName}0".upgradeNodeAndPluginToNextVersion(plugins)
     }
     filter {
-        includeTestsMatching "org.opensearch.plugin.bwc.*IT"
+        includeTestsMatching "org.opensearch.plugin.prometheus.bwc.*IT"
     }
     systemProperty 'tests.rest.bwcsuite', 'mixed_cluster'
     systemProperty 'tests.rest.bwcsuite_round', 'second'
@@ -264,7 +305,7 @@ task "${baseName}#rollingUpgradeClusterTask"(type: RestIntegTestTask) {
         testClusters."${baseName}0".upgradeNodeAndPluginToNextVersion(plugins)
     }
     filter {
-        includeTestsMatching "org.opensearch.plugin.bwc.*IT"
+        includeTestsMatching "org.opensearch.plugin.prometheus.bwc.*IT"
     }
     mustRunAfter "${baseName}#mixedClusterTask"
     systemProperty 'tests.rest.bwcsuite', 'mixed_cluster'
@@ -284,7 +325,7 @@ task "${baseName}#fullRestartClusterTask"(type: RestIntegTestTask) {
         testClusters."${baseName}1".upgradeAllNodesAndPluginsToNextVersion(plugins)
     }
     filter {
-        includeTestsMatching "org.opensearch.plugin.bwc.*IT"
+        includeTestsMatching "org.opensearch.plugin.prometheus.bwc.*IT"
     }
     systemProperty 'tests.rest.bwcsuite', 'upgraded_cluster'
     systemProperty 'tests.plugin_bwc_version', project.BWCPluginVersion

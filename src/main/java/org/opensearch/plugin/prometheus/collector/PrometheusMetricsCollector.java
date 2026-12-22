@@ -1,4 +1,12 @@
 /*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * The OpenSearch Contributors require contributions made to
+ * this file be licensed under the Apache-2.0 license or a
+ * compatible open source license.
+ */
+
+/*
  * Copyright [2016] [Vincent VAN HOLLEBEKE]
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -15,10 +23,15 @@
  *
  */
 
-package org.compuscene.metrics.prometheus;
+/*
+ * Modifications Copyright OpenSearch Contributors. See
+ * GitHub history for details.
+ */
 
-import org.opensearch.action.ClusterStatsData;
-import org.opensearch.action.KnnStatsData;
+package org.opensearch.plugin.prometheus.collector;
+
+import org.opensearch.plugin.prometheus.action.ClusterStatsData;
+import org.opensearch.plugin.prometheus.action.KnnStatsData;
 import org.opensearch.action.admin.cluster.health.ClusterHealthResponse;
 import org.opensearch.action.admin.cluster.node.stats.NodeStats;
 import org.opensearch.action.admin.indices.stats.CommonStats;
@@ -53,10 +66,10 @@ import io.prometheus.client.Summary;
  */
 public class PrometheusMetricsCollector {
 
-    private boolean isPrometheusClusterSettings;
-    private boolean isPrometheusIndices;
-    private boolean isPrometheusKnn;
-    private PrometheusMetricsCatalog catalog;
+    private final boolean isPrometheusClusterSettings;
+    private final boolean isPrometheusIndices;
+    private final boolean isPrometheusKnn;
+    private final PrometheusMetricsCatalog catalog;
 
     /**
      * A constructor.
@@ -154,7 +167,9 @@ public class PrometheusMetricsCollector {
             // TODO(lukas-vlcek): List of node roles can not be static but needs to be created dynamically.
             Map<String, Integer> roles = new HashMap<>();
 
+            // CS-SUPPRESS-SINGLE: RegexpSingleline "master" is a valid legacy OpenSearch node role name
             roles.put("master", 0);
+            // CS-ENFORCE-SINGLE
             roles.put("data", 0);
             roles.put("ingest", 0);
 
@@ -659,14 +674,14 @@ public class PrometheusMetricsCollector {
     private void updateIngestMetrics(Tuple<String, String> nodeInfo, IngestStats is) {
         if (is != null) {
             catalog.setNodeGauge(nodeInfo, "ingest_total_count", is.getTotalStats().getCount());
-            catalog.setNodeGauge(nodeInfo, "ingest_total_time_seconds", is.getTotalStats().getTotalTimeInMillis() / 1000.0);
+            catalog.setNodeGauge(nodeInfo, "ingest_total_time_seconds", is.getTotalStats().getTotalTime() / 1000.0);
             catalog.setNodeGauge(nodeInfo, "ingest_total_current", is.getTotalStats().getCurrent());
             catalog.setNodeGauge(nodeInfo, "ingest_total_failed_count", is.getTotalStats().getFailedCount());
 
             for (IngestStats.PipelineStat st : is.getPipelineStats()) {
                 String pipeline = st.getPipelineId();
                 catalog.setNodeGauge(nodeInfo, "ingest_pipeline_total_count", st.getStats().getCount(), pipeline);
-                catalog.setNodeGauge(nodeInfo, "ingest_pipeline_total_time_seconds", st.getStats().getTotalTimeInMillis() / 1000.0, pipeline);
+                catalog.setNodeGauge(nodeInfo, "ingest_pipeline_total_time_seconds", st.getStats().getTotalTime() / 1000.0, pipeline);
                 catalog.setNodeGauge(nodeInfo, "ingest_pipeline_total_current", st.getStats().getCurrent(), pipeline);
                 catalog.setNodeGauge(nodeInfo, "ingest_pipeline_total_failed_count", st.getStats().getFailedCount(), pipeline);
 
@@ -675,7 +690,7 @@ public class PrometheusMetricsCollector {
                     for (IngestStats.ProcessorStat ps : pss) {
                         String processor = ps.getName();
                         catalog.setNodeGauge(nodeInfo, "ingest_pipeline_processor_total_count", ps.getStats().getCount(), pipeline, processor);
-                        catalog.setNodeGauge(nodeInfo, "ingest_pipeline_processor_total_time_seconds", ps.getStats().getTotalTimeInMillis() / 1000.0, pipeline, processor);
+                        catalog.setNodeGauge(nodeInfo, "ingest_pipeline_processor_total_time_seconds", ps.getStats().getTotalTime() / 1000.0, pipeline, processor);
                         catalog.setNodeGauge(nodeInfo, "ingest_pipeline_processor_total_current", ps.getStats().getCurrent(), pipeline, processor);
                         catalog.setNodeGauge(nodeInfo, "ingest_pipeline_processor_total_failed_count", ps.getStats().getFailedCount(), pipeline, processor);
                     }
@@ -908,6 +923,9 @@ public class PrometheusMetricsCollector {
         catalog.registerClusterGauge("cluster_routing_allocation_disk_watermark_low_pct", "Low watermark for disk usage in pct");
         catalog.registerClusterGauge("cluster_routing_allocation_disk_watermark_high_pct", "High watermark for disk usage in pct");
         catalog.registerClusterGauge("cluster_routing_allocation_disk_watermark_flood_stage_pct", "Flood stage watermark for disk usage in pct");
+        //
+        catalog.registerClusterGauge("cluster_routing_allocation_enabled",
+                "Cluster shard routing allocation mode (0=all, 1=primaries, 2=new_primaries, 3=none)");
     }
 
     @SuppressWarnings("checkstyle:LineLength")
@@ -1140,6 +1158,9 @@ public class PrometheusMetricsCollector {
             if (stats.getDiskLowInPct() != null) { catalog.setClusterGauge("cluster_routing_allocation_disk_watermark_low_pct", stats.getDiskLowInPct()); }
             if (stats.getDiskHighInPct() != null) { catalog.setClusterGauge("cluster_routing_allocation_disk_watermark_high_pct", stats.getDiskHighInPct()); }
             if (stats.getFloodStageInPct() != null) { catalog.setClusterGauge("cluster_routing_allocation_disk_watermark_flood_stage_pct", stats.getFloodStageInPct()); }
+            // Default to 0 (all) when unset, matching OpenSearch's default and the ES exporter output.
+            Integer shardAllocation = stats.getShardAllocation();
+            catalog.setClusterGauge("cluster_routing_allocation_enabled", shardAllocation != null ? shardAllocation : 0);
         }
     }
 
@@ -1203,6 +1224,8 @@ public class PrometheusMetricsCollector {
     }
 
     /**
+     * Returns all collected metrics as a UTF-8 plain-text string in Prometheus exposition format.
+     *
      * @see PrometheusMetricsCatalog#toTextFormat()
      * @return A text representation of the catalog
      * @throws IOException If creating the text representation goes wrong
