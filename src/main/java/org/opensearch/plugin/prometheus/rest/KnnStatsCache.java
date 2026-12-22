@@ -83,19 +83,17 @@ public class KnnStatsCache {
         lastContext.set(new Context(scheme, port, authHeader, nodeFilter));
     }
 
+    /**
+     * Returns the last cached stats and refreshes them in the background when missing or stale.
+     * This is called on a transport worker thread, so it must never wait for the loopback request: the request can be
+     * assigned to the very same worker, which then blocks itself until the read timeout.
+     *
+     * @return last cached stats, or null until the first background fetch succeeds
+     */
     @Nullable
-    public KnnStatsData getOrFetch() {
+    public KnnStatsData getAndRefresh() {
         KnnStatsData existing = cache.get();
-        if (existing == null) {
-            KnnStatsData data = fetchAndStore();
-            if (data == null) {
-                logger.warn("KNN stats cache is empty and fetch failed; KNN metrics will be skipped");
-            }
-            return data;
-        }
-
-        long now = System.currentTimeMillis();
-        if (now - lastSuccessAt.get() >= refreshIntervalMillis) {
+        if (existing == null || System.currentTimeMillis() - lastSuccessAt.get() >= refreshIntervalMillis) {
             triggerRefreshAsync();
         }
         return existing;

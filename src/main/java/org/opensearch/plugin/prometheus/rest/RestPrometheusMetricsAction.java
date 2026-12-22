@@ -146,7 +146,7 @@ public class RestPrometheusMetricsAction extends BaseRestHandler {
                         if (isPrometheusKnn) {
                             knnStatsCache.updateContext(
                                     localScheme, port, authHeader, prometheusSettings.getNodesFilter());
-                            knnStatsData = knnStatsCache.getOrFetch();
+                            knnStatsData = knnStatsCache.getAndRefresh();
                         }
 
                         PrometheusMetricsCollector collector;
