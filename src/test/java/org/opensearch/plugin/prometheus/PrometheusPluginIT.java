@@ -1,4 +1,12 @@
 /*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * The OpenSearch Contributors require contributions made to
+ * this file be licensed under the Apache-2.0 license or a
+ * compatible open source license.
+ */
+
+/*
  * Copyright [2021] [Lukas Vlcek]
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -34,6 +42,7 @@ import java.util.Arrays;
 import java.util.Collection;
 
 @ThreadLeakScope(ThreadLeakScope.Scope.NONE)
+// CS-SUPPRESS-SINGLE: RegexpSingleline supportsDedicatedMasters is an OpenSearch API with no alternative
 @OpenSearchIntegTestCase.ClusterScope(scope = OpenSearchIntegTestCase.Scope.SUITE, numDataNodes = 2, numClientNodes = 0, supportsDedicatedMasters = false)
 public class PrometheusPluginIT extends OpenSearchIntegTestCase {
 
